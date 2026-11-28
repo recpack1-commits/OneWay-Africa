@@ -93,3 +93,11 @@ never exposes complete audit payloads. The invoker-security function relies on e
 report and audit RLS, with no role-grant or mutation changes. No records are seeded.
 Apply `20261128170100_stage6_field_report_history.sql` before using the timeline, then
 verify missionary ownership and reviewer/elevated-reader access with approved accounts.
+
+## Stage 7 scope
+
+Stage 7 adds validated period, community, and status filters plus stable 25-row pagination
+to the existing 2027+ report list. Reviewers default to submitted reports; action controls
+remain limited to reviewers on submitted reports and missionaries managing their own draft
+or queried reports. Existing RLS remains authoritative. No role grants, migration, or
+seeded records are added.
