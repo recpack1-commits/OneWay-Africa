@@ -18,6 +18,16 @@ pre-2027 field reports.
 The migration adds the narrowly scoped `field.reports.own_manage` and
 `field.reports.review` permissions without replacing existing role or financial grants.
 
+## Stage 4 completion
+
+- Commit `f21ef43` is pushed to `origin/main`.
+- Migration `20261127162000_stage4_field_operations.sql` was applied to Supabase project
+  `jdqrkpqxagxpvmbhgemk`.
+- At completion, operational report rows: 0; imported pre-2027 transaction rows: 0.
+- `field.reports.read` grants own-report visibility only. Cross-missionary report and audit
+  visibility requires `missionaries.read_all` or `field.reports.review`.
+- No test, sample, invented, or historical records were created for Stage 4.
+
 ## Field-report rules
 
 - Reporting periods must have `year >= 2027`.
@@ -54,3 +64,19 @@ transition and audit behavior while closing the 2027-only resolver gap.
   and role navigation after deployment.
 - Verify Missionary ownership, reviewer denial for self-review, 2027 period/date checks,
   idempotent retries, status transitions, RLS, and append-only audit behavior.
+
+## Proposed Stage 5 scope (not yet approved)
+
+Stage 5 could add read-only 2027+ field-report summaries and exports, without changing
+report submission, review, or role grants:
+
+- Summarize approved reports by reporting period and the existing community/missionary
+  dimensions; exclude drafts and cancelled reports from approved totals.
+- Enforce own-versus-cross-missionary visibility in every query and export, matching the
+  Stage 4 RLS rules.
+- Restrict periods and report dates to 2027+, and avoid backfilling or fabricating data.
+- Add focused tests for aggregation, access boundaries, and empty periods; verify existing
+  dashboard, finance, auth/profile, and role-grant behavior remains unchanged.
+
+Confirm the required metrics, export format, and allowed roles before implementation.
+Stage 5 implementation, migration, commit, and push require separate approval.
