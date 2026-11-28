@@ -114,6 +114,21 @@ export default async function FieldReportsPage({
     reports = reportsResult.data;
   }
 
+  let historyRows: Database["public"]["Functions"]["list_field_report_history"]["Returns"] = [];
+  if (reports.length) {
+    const historyResult = await supabase.rpc("list_field_report_history", {
+      p_outreach_ids: reports.map((report) => report.id),
+    });
+    if (historyResult.error) throw new Error("Unable to load field-report history.");
+    historyRows = historyResult.data;
+  }
+  const historyByReport = new Map<string, typeof historyRows>();
+  for (const historyRow of historyRows) {
+    const reportHistory = historyByReport.get(historyRow.outreach_id) ?? [];
+    reportHistory.push(historyRow);
+    historyByReport.set(historyRow.outreach_id, reportHistory);
+  }
+
   const communityNames = new Map(communitiesResult.data.map((community) => [community.id, community.name]));
   if (canReadAll) {
     const missionariesResult = await supabase.rpc("list_field_report_missionaries");
@@ -267,32 +282,69 @@ export default async function FieldReportsPage({
 
       <section className="space-y-4">
         <h2 className="text-xl font-semibold text-ink">Reports</h2>
-        {reports.length ? reports.map((report) => (
-          <article className="rounded-2xl border border-ink/10 bg-white p-5" key={report.id}>
-            <div className="flex flex-wrap justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-ink/50">
-                  {report.status} · {report.outreach_date}
-                </p>
-                <p className="mt-1 font-semibold text-ink">
-                  {communityNames.get(report.community_id) ?? "Community unavailable"}
-                  {missionaryNames.has(report.missionary_id) ? ` · ${missionaryNames.get(report.missionary_id)}` : ""}
-                </p>
+        {reports.length ? reports.map((report) => {
+          const reportHistory = historyByReport.get(report.id) ?? [];
+          return (
+            <article className="rounded-2xl border border-ink/10 bg-white p-5" key={report.id}>
+              <div className="flex flex-wrap justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink/50">
+                    {report.status} · {report.outreach_date}
+                  </p>
+                  <p className="mt-1 font-semibold text-ink">
+                    {communityNames.get(report.community_id) ?? "Community unavailable"}
+                    {missionaryNames.has(report.missionary_id) ? ` · ${missionaryNames.get(report.missionary_id)}` : ""}
+                  </p>
+                </div>
+                <div className="text-right text-sm text-ink/60">
+                  <p>{report.attendance} attendance</p>
+                  <p>{report.reported_conversions} reported conversions</p>
+                </div>
               </div>
-              <div className="text-right text-sm text-ink/60">
-                <p>{report.attendance} attendance</p>
-                <p>{report.reported_conversions} reported conversions</p>
-              </div>
-            </div>
-            {report.details && <p className="mt-3 text-sm leading-6 text-ink/70">{report.details}</p>}
-            {["draft", "submitted", "queried"].includes(report.status) && report.missionary_id === ownMissionaryId && (
-              <FieldReportActions outreachId={report.id} status={report.status} />
-            )}
-            {report.status === "submitted" && canReview && (
-              <FieldReportReviewControls outreachId={report.id} />
-            )}
-          </article>
-        )) : (
+              {report.details && <p className="mt-3 text-sm leading-6 text-ink/70">{report.details}</p>}
+              {["draft", "submitted", "queried"].includes(report.status) && report.missionary_id === ownMissionaryId && (
+                <FieldReportActions outreachId={report.id} status={report.status} />
+              )}
+              {report.status === "submitted" && canReview && (
+                <FieldReportReviewControls outreachId={report.id} />
+              )}
+              <details className="mt-4 border-t border-ink/10 pt-3">
+                <summary className="cursor-pointer text-sm font-semibold text-forest">
+                  Report history ({reportHistory.length} events)
+                </summary>
+                {reportHistory.length ? (
+                  <ol className="mt-3 space-y-3 border-l-2 border-forest/15 pl-4">
+                    {reportHistory.map((event) => (
+                      <li className="text-sm" key={event.audit_id}>
+                        <p className="font-medium text-ink">
+                          {event.action.replaceAll("_", " ")}
+                          {event.previous_status && event.new_status
+                            ? ` · ${event.previous_status} → ${event.new_status}`
+                            : event.new_status
+                              ? ` · ${event.new_status}`
+                              : ""}
+                        </p>
+                        <time className="text-xs text-ink/55" dateTime={event.created_at}>
+                          {new Date(event.created_at).toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")}
+                        </time>
+                        {event.review_decision && (
+                          <p className="mt-1 text-ink/70">
+                            Decision: {event.review_decision.replaceAll("_", " ")}
+                          </p>
+                        )}
+                        {event.review_comments && (
+                          <p className="mt-1 whitespace-pre-wrap text-ink/70">{event.review_comments}</p>
+                        )}
+                      </li>
+                  ))}
+                  </ol>
+                ) : (
+                  <p className="mt-3 text-sm text-ink/60">No history events are available.</p>
+                )}
+              </details>
+            </article>
+          );
+        }) : (
           <p className="rounded-2xl border border-ink/10 bg-white p-5 text-sm text-ink/65">
             No 2027+ field reports match the available scope.
           </p>

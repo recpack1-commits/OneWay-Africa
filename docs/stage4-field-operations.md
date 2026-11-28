@@ -81,6 +81,15 @@ report submission, review, or role grants:
 - Focused CSV and migration-scope tests cover escaping, formula injection, approved-only
   aggregation, invoker security, and 2027 boundaries.
 
-The Stage 5 migration is prepared but has not been applied. No report rows were created.
-Apply `20261128163300_stage5_field_report_summaries.sql` before using the summary page;
-verify role boundaries and empty-period behavior with approved existing accounts.
+Stage 5 was committed and pushed as `cfdd4b5`; live database and browser verification passed.
+No report rows were created for verification. The summary page uses the Stage 5 migration
+and verified role boundaries and empty-period behavior with approved existing accounts.
+
+## Stage 6 implementation scope
+
+Stage 6 adds a read-only timeline for existing 2027+ reports. It returns status/action and
+timestamp fields plus only the review decision/comment keys from review audit events; it
+never exposes complete audit payloads. The invoker-security function relies on existing
+report and audit RLS, with no role-grant or mutation changes. No records are seeded.
+Apply `20261128170100_stage6_field_report_history.sql` before using the timeline, then
+verify missionary ownership and reviewer/elevated-reader access with approved accounts.

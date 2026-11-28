@@ -494,6 +494,19 @@ export type Database = {
           church_planted_count: number;
         }>;
       };
+      list_field_report_history: {
+        Args: { p_outreach_ids: string[] };
+        Returns: Array<{
+          audit_id: string;
+          outreach_id: string;
+          action: string;
+          previous_status: string | null;
+          new_status: string | null;
+          created_at: string;
+          review_decision: string | null;
+          review_comments: string | null;
+        }>;
+      };
       create_own_field_report: {
         Args: {
           p_reporting_period_id: string;
