@@ -102,6 +102,78 @@ type FinancialAdjustmentRow = {
 export type Database = {
   public: {
     Tables: {
+      communities: TableDefinition<{
+        id: string;
+        district_id: string;
+        code: string | null;
+        name: string;
+        is_active: boolean;
+        created_at: string;
+        updated_at: string;
+      }>;
+      people_groups: TableDefinition<{
+        id: string;
+        code: string | null;
+        name: string;
+        is_active: boolean;
+        created_at: string;
+        updated_at: string;
+      }>;
+      partner_ministries: TableDefinition<{
+        id: string;
+        name: string;
+        contact_name: string | null;
+        contact_phone: string | null;
+        contact_email: string | null;
+        is_active: boolean;
+        created_at: string;
+        updated_at: string;
+      }>;
+      outreaches: TableDefinition<{
+        id: string;
+        missionary_id: string;
+        reporting_period_id: string | null;
+        community_id: string;
+        people_group_id: string | null;
+        partner_ministry_id: string | null;
+        outreach_date: string;
+        media_used: string | null;
+        attendance: number;
+        reported_conversions: number;
+        church_planted: boolean;
+        pastor_name: string | null;
+        pastor_contact: string | null;
+        details: string | null;
+        status: "draft" | "submitted" | "queried" | "approved" | "rejected" | "cancelled";
+        submitted_at: string | null;
+        created_by: string;
+        client_submission_id: string | null;
+        submission_payload: Json | null;
+        cancelled_at: string | null;
+        cancelled_by: string | null;
+        created_at: string;
+        updated_at: string;
+      }>;
+      outreach_reviews: TableDefinition<{
+        id: string;
+        outreach_id: string;
+        reviewer_id: string;
+        decision: "approve" | "reject" | "request_clarification";
+        comments: string | null;
+        previous_status: string;
+        new_status: string;
+        created_at: string;
+      }>;
+      field_report_audit: TableDefinition<{
+        id: string;
+        outreach_id: string;
+        actor_id: string;
+        action: string;
+        previous_status: string | null;
+        new_status: string | null;
+        payload: Json;
+        created_at: string;
+      }>;
       app_users: {
         Row: {
           created_at: string;
@@ -388,6 +460,72 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      list_field_report_periods: {
+        Args: Record<PropertyKey, never>;
+        Returns: Array<{
+          id: string;
+          period_type: "month" | "quarter" | "half_year" | "year";
+          start_date: string;
+          end_date: string;
+          label: string;
+          year: number;
+          month_number: number | null;
+          period_number: number | null;
+          created_at: string;
+        }>;
+      };
+      list_field_report_missionaries: {
+        Args: Record<PropertyKey, never>;
+        Returns: Array<{ id: string; display_name: string }>;
+      };
+      create_own_field_report: {
+        Args: {
+          p_reporting_period_id: string;
+          p_community_id: string;
+          p_people_group_id: string | null;
+          p_partner_ministry_id: string | null;
+          p_outreach_date: string;
+          p_media_used: string | null;
+          p_attendance: number;
+          p_reported_conversions: number;
+          p_church_planted: boolean;
+          p_pastor_name: string | null;
+          p_pastor_contact: string | null;
+          p_details: string | null;
+          p_client_submission_id: string;
+        };
+        Returns: Database["public"]["Tables"]["outreaches"]["Row"];
+      };
+      update_own_field_report: {
+        Args: {
+          p_outreach_id: string;
+          p_reporting_period_id: string;
+          p_community_id: string;
+          p_people_group_id: string | null;
+          p_partner_ministry_id: string | null;
+          p_outreach_date: string;
+          p_media_used: string | null;
+          p_attendance: number;
+          p_reported_conversions: number;
+          p_church_planted: boolean;
+          p_pastor_name: string | null;
+          p_pastor_contact: string | null;
+          p_details: string | null;
+        };
+        Returns: Database["public"]["Tables"]["outreaches"]["Row"];
+      };
+      submit_own_field_report: {
+        Args: { p_outreach_id: string };
+        Returns: Database["public"]["Tables"]["outreaches"]["Row"];
+      };
+      cancel_own_field_report: {
+        Args: { p_outreach_id: string };
+        Returns: Database["public"]["Tables"]["outreaches"]["Row"];
+      };
+      review_field_report: {
+        Args: { p_outreach_id: string; p_decision: string; p_comments?: string | null };
+        Returns: Database["public"]["Tables"]["outreaches"]["Row"];
+      };
       get_financial_period_balance: {
         Args: { p_missionary_id: string; p_reporting_period_id: string };
         Returns: Array<{

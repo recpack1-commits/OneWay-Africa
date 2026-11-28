@@ -1,0 +1,56 @@
+# Stage 4 Field Operations and Reporting
+
+## Scope
+
+Stage 4 uses the existing outreach workflow as the 2027+ field-report record. It does not
+add historical imports, seed reference data, invent missionaries or communities, or enable
+pre-2027 field reports.
+
+## Approved role matrix
+
+| Actor | Allowed Stage 4 actions | Enforcement |
+| --- | --- | --- |
+| Missionary | Create, edit, submit, and cancel own field reports; view own linked records. | `field.reports.own_manage`, active linked missionary ownership, and database-owned transitions. |
+| Field Director | Review submitted field reports, approve, reject, or request clarification. | `field.reports.review`; cannot review a report it submitted. |
+| Office Staff | Review submitted field reports when assigned the existing field operations responsibility. | `field.reports.review`; no financial permissions are added or implied. |
+| System Administrator | Use existing user, missionary, field-read, and field-manage capabilities only. | No financial or Stage 4 review permission is added automatically. |
+
+The migration adds the narrowly scoped `field.reports.own_manage` and
+`field.reports.review` permissions without replacing existing role or financial grants.
+
+## Field-report rules
+
+- Reporting periods must have `year >= 2027`.
+- An outreach date must fall within the selected reporting-period window.
+- Missionaries may create only for their active linked missionary record.
+- A report transitions `draft -> submitted -> approved/rejected/queried`.
+- `draft` and `queried` reports may be edited and resubmitted.
+- An unapproved report may be cancelled while draft, submitted, or queried.
+- A reviewer cannot approve or reject a report it submitted.
+- Rejection and clarification requests require comments.
+- Every create, update, submit, cancel, and review action writes an append-only audit row.
+- `field.reports.read` and `field.reports.own_manage` permit reads only for the active
+  linked missionary's reports. Cross-missionary reads require `missionaries.read_all` or
+  `field.reports.review`.
+- The existing `outreach_reviews` table retains reviewer, decision, comments, and status
+  transition history.
+- Direct table writes are denied for application users; mutations use trusted database
+  functions that derive the actor from the authenticated session.
+
+## Stage 3 follow-up
+
+The Stage 4 migration replaces `resolve_financial_disbursement` with the same resolution
+workflow plus an explicit reporting-period year check. It refuses disbursement resolution
+when the linked reporting period is not 2027 or later. This preserves the Stage 3 financial
+transition and audit behavior while closing the 2027-only resolver gap.
+
+## Runtime and deployment guards
+
+- Apply Stage 2 migrations before the Stage 3 migrations.
+- Apply both Stage 3 migrations, then `20261127162000_stage4_field_operations.sql`.
+- Do not insert test reports or historical reference records during migration.
+- Verify `/dashboard/field-reports`, `/dashboard`, `/dashboard/users`,
+  `/dashboard/finance`, `/dashboard#finance`, sign-in redirect, inactive-profile guard,
+  and role navigation after deployment.
+- Verify Missionary ownership, reviewer denial for self-review, 2027 period/date checks,
+  idempotent retries, status transitions, RLS, and append-only audit behavior.

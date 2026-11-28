@@ -8,7 +8,7 @@ import { getServerAuthorization } from "@/lib/authorization";
 const navigationItems = [
   { permission: "users.read", label: "Users", href: "/dashboard/users" },
   { permission: "missionaries.read_all", label: "Missionaries", href: "/dashboard#missionaries" },
-  { permission: "field.reports.read", label: "Field reports", href: "/dashboard#field-reports" },
+  { permission: "field.reports.read", label: "Field reports", href: "/dashboard/field-reports" },
   { permission: "inventory.read", label: "Inventory", href: "/dashboard#inventory" },
 ];
 

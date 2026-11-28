@@ -21,6 +21,7 @@ const modules = [
     id: "field-reports",
     title: "Field reports",
     description: "Work with ministry reporting available to your role.",
+    href: "/dashboard/field-reports",
   },
   {
     permission: "inventory.read",
