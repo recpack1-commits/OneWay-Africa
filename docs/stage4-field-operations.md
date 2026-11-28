@@ -65,18 +65,22 @@ transition and audit behavior while closing the 2027-only resolver gap.
 - Verify Missionary ownership, reviewer denial for self-review, 2027 period/date checks,
   idempotent retries, status transitions, RLS, and append-only audit behavior.
 
-## Proposed Stage 5 scope (not yet approved)
+## Stage 5 implementation scope
 
-Stage 5 could add read-only 2027+ field-report summaries and exports, without changing
+Stage 5 adds read-only 2027+ field-report summaries and CSV exports without changing
 report submission, review, or role grants:
 
-- Summarize approved reports by reporting period and the existing community/missionary
-  dimensions; exclude drafts and cancelled reports from approved totals.
+- Summarize approved reports by reporting period, community, and missionary; exclude drafts
+  and cancelled reports from approved totals.
 - Enforce own-versus-cross-missionary visibility in every query and export, matching the
-  Stage 4 RLS rules.
+  Stage 4 RLS rules. The summary function is invoker-security and the CSV route uses the
+  authenticated Supabase session.
 - Restrict periods and report dates to 2027+, and avoid backfilling or fabricating data.
-- Add focused tests for aggregation, access boundaries, and empty periods; verify existing
-  dashboard, finance, auth/profile, and role-grant behavior remains unchanged.
+- CSV contains period, date, community, missionary, attendance, reported conversions, and
+  church-planted fields; it omits pastor contacts and report details.
+- Focused CSV and migration-scope tests cover escaping, formula injection, approved-only
+  aggregation, invoker security, and 2027 boundaries.
 
-Confirm the required metrics, export format, and allowed roles before implementation.
-Stage 5 implementation, migration, commit, and push require separate approval.
+The Stage 5 migration is prepared but has not been applied. No report rows were created.
+Apply `20261128163300_stage5_field_report_summaries.sql` before using the summary page;
+verify role boundaries and empty-period behavior with approved existing accounts.

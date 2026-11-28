@@ -2,8 +2,23 @@ import { redirect } from "next/navigation";
 import { getServerAuthorization } from "@/lib/authorization";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { FieldReportActions, FieldReportForm, FieldReportReviewControls } from "@/components/dashboard/field-report-controls";
+import { isUuid } from "@/lib/field-reports/csv.mjs";
+import type { Database } from "@/lib/supabase/database.types";
 
-export default async function FieldReportsPage() {
+type FieldReportsSearchParams = {
+  period?: string | string[];
+  community?: string | string[];
+};
+
+function firstParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
+}
+
+export default async function FieldReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<FieldReportsSearchParams>;
+}) {
   const authorization = await getServerAuthorization();
   if (!authorization) redirect("/sign-in");
   if (!authorization.profile || authorization.profile.status !== "active") redirect("/dashboard");
@@ -27,17 +42,24 @@ export default async function FieldReportsPage() {
     );
   }
   const periods = periodResult.data;
+  const params = await searchParams;
+  const requestedPeriodId = firstParam(params.period);
+  const requestedCommunityId = firstParam(params.community);
 
   let ownMissionaryId: string | null = null;
+  const missionaryNames = new Map<string, string>();
   if (canReadOwn) {
     const missionaryResult = await supabase
       .from("missionaries")
-      .select("id")
+      .select("id,display_name")
       .eq("app_user_id", authorization.userId)
       .eq("status", "active")
       .maybeSingle();
     if (missionaryResult.error) throw new Error("Unable to load the linked missionary profile.");
     ownMissionaryId = missionaryResult.data?.id ?? null;
+    if (missionaryResult.data) {
+      missionaryNames.set(missionaryResult.data.id, missionaryResult.data.display_name);
+    }
   }
 
   const [communitiesResult, peopleGroupsResult, partnersResult] = await Promise.all([
@@ -48,6 +70,12 @@ export default async function FieldReportsPage() {
   if (communitiesResult.error || peopleGroupsResult.error || partnersResult.error) {
     throw new Error("Unable to load field-report reference lists.");
   }
+  const selectedPeriod = periods.find((period) => period.id === requestedPeriodId);
+  const selectedCommunity = communitiesResult.data.find((community) => community.id === requestedCommunityId);
+  const invalidFilters = Boolean(
+    (requestedPeriodId && (!isUuid(requestedPeriodId) || !selectedPeriod))
+    || (requestedCommunityId && (!isUuid(requestedCommunityId) || !selectedCommunity)),
+  );
 
   const periodIds = periods.map((period) => period.id);
   let reports: Array<{
@@ -73,6 +101,7 @@ export default async function FieldReportsPage() {
       .from("outreaches")
       .select("*")
       .in("reporting_period_id", periodIds)
+      .gte("outreach_date", "2027-01-01")
       .order("outreach_date", { ascending: false })
       .limit(100);
     if (!canReadAll && ownMissionaryId) {
@@ -86,13 +115,35 @@ export default async function FieldReportsPage() {
   }
 
   const communityNames = new Map(communitiesResult.data.map((community) => [community.id, community.name]));
-  const missionaryNames = new Map<string, string>();
   if (canReadAll) {
     const missionariesResult = await supabase.rpc("list_field_report_missionaries");
-    if (!missionariesResult.error) {
-      for (const missionary of missionariesResult.data) missionaryNames.set(missionary.id, missionary.display_name);
-    }
+    if (missionariesResult.error) throw new Error("Unable to load field-report missionary names.");
+    for (const missionary of missionariesResult.data) missionaryNames.set(missionary.id, missionary.display_name);
   }
+
+  let summaryRows: Database["public"]["Functions"]["summarize_field_reports"]["Returns"] = [];
+  if (!invalidFilters) {
+    const summaryResult = await supabase.rpc("summarize_field_reports", {
+      p_reporting_period_id: selectedPeriod?.id ?? null,
+      p_community_id: selectedCommunity?.id ?? null,
+    });
+    if (summaryResult.error) throw new Error("Unable to load approved field-report summaries.");
+    summaryRows = summaryResult.data;
+  }
+  const summaryTotals = summaryRows.reduce(
+    (totals, row) => ({
+      approvedReports: totals.approvedReports + row.approved_report_count,
+      attendance: totals.attendance + row.attendance_total,
+      reportedConversions: totals.reportedConversions + row.reported_conversions_total,
+      churchesPlanted: totals.churchesPlanted + row.church_planted_count,
+    }),
+    { approvedReports: 0, attendance: 0, reportedConversions: 0, churchesPlanted: 0 },
+  );
+  const exportParams = new URLSearchParams();
+  if (selectedPeriod) exportParams.set("period", selectedPeriod.id);
+  if (selectedCommunity) exportParams.set("community", selectedCommunity.id);
+  const exportQuery = exportParams.toString();
+  const exportHref = `/dashboard/field-reports/export${exportQuery ? `?${exportQuery}` : ""}`;
 
   const editableReport = canManageOwn
     ? reports.find((report) =>
@@ -109,6 +160,92 @@ export default async function FieldReportsPage() {
           Create or review verified 2027+ ministry activity reports. No 2026 history or invented records are imported.
         </p>
       </header>
+
+      <section aria-labelledby="field-report-summary-title" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold text-ink" id="field-report-summary-title">Approved report summary</h2>
+            <p className="mt-1 text-sm text-ink/60">Aggregates include approved 2027+ reports only.</p>
+          </div>
+          {!invalidFilters && (
+            <a className="rounded-xl border border-ink/15 bg-white px-4 py-2 text-sm font-semibold text-forest" href={exportHref}>
+              Download approved CSV
+            </a>
+          )}
+        </div>
+        <form action="/dashboard/field-reports" className="flex flex-wrap items-end gap-3" method="get">
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Reporting period</span>
+            <select className="rounded-xl border-ink/15" defaultValue={selectedPeriod?.id ?? ""} name="period">
+              <option value="">All 2027+ periods</option>
+              {periods.map((period) => <option key={period.id} value={period.id}>{period.label}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Community</span>
+            <select className="rounded-xl border-ink/15" defaultValue={selectedCommunity?.id ?? ""} name="community">
+              <option value="">All communities</option>
+              {communitiesResult.data.map((community) => <option key={community.id} value={community.id}>{community.name}</option>)}
+            </select>
+          </label>
+          <button className="rounded-xl bg-forest px-4 py-2 text-sm font-semibold text-white" type="submit">Apply filters</button>
+        </form>
+        {invalidFilters ? (
+          <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            The selected reporting period or community is invalid. Choose an available 2027+ period and active community.
+          </p>
+        ) : (
+          <>
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                ["Approved reports", summaryTotals.approvedReports],
+                ["Attendance", summaryTotals.attendance],
+                ["Reported conversions", summaryTotals.reportedConversions],
+                ["Churches planted", summaryTotals.churchesPlanted],
+              ].map(([label, total]) => (
+                <div className="rounded-2xl border border-ink/10 bg-white p-4" key={label}>
+                  <dt className="text-sm text-ink/60">{label}</dt>
+                  <dd className="mt-1 text-2xl font-semibold text-ink">{total.toLocaleString()}</dd>
+                </div>
+              ))}
+            </dl>
+            {summaryRows.length ? (
+              <div className="overflow-x-auto rounded-2xl border border-ink/10 bg-white">
+                <table className="w-full min-w-[52rem] text-left text-sm">
+                  <thead className="border-b border-ink/10 bg-sand/50 text-ink/65">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Period</th>
+                      <th className="px-4 py-3 font-semibold">Community</th>
+                      <th className="px-4 py-3 font-semibold">Missionary</th>
+                      <th className="px-4 py-3 text-right font-semibold">Reports</th>
+                      <th className="px-4 py-3 text-right font-semibold">Attendance</th>
+                      <th className="px-4 py-3 text-right font-semibold">Reported conversions</th>
+                      <th className="px-4 py-3 text-right font-semibold">Churches planted</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {summaryRows.map((row) => (
+                      <tr className="border-b border-ink/5 last:border-0" key={`${row.reporting_period_id}-${row.community_id}-${row.missionary_id}`}>
+                        <td className="px-4 py-3">{row.reporting_period_label}</td>
+                        <td className="px-4 py-3">{communityNames.get(row.community_id) ?? `Community ${row.community_id}`}</td>
+                        <td className="px-4 py-3">{missionaryNames.get(row.missionary_id) ?? `Missionary ${row.missionary_id}`}</td>
+                        <td className="px-4 py-3 text-right">{row.approved_report_count.toLocaleString()}</td>
+                        <td className="px-4 py-3 text-right">{row.attendance_total.toLocaleString()}</td>
+                        <td className="px-4 py-3 text-right">{row.reported_conversions_total.toLocaleString()}</td>
+                        <td className="px-4 py-3 text-right">{row.church_planted_count.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-ink/10 bg-white p-5 text-sm text-ink/65">
+                No approved 2027+ field reports match these filters.
+              </p>
+            )}
+          </>
+        )}
+      </section>
 
       {canManageOwn && ownMissionaryId && (
         <section className="space-y-4">

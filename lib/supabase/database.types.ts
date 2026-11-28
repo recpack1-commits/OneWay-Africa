@@ -478,6 +478,22 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: Array<{ id: string; display_name: string }>;
       };
+      summarize_field_reports: {
+        Args: {
+          p_reporting_period_id?: string | null;
+          p_community_id?: string | null;
+        };
+        Returns: Array<{
+          reporting_period_id: string;
+          reporting_period_label: string;
+          community_id: string;
+          missionary_id: string;
+          approved_report_count: number;
+          attendance_total: number;
+          reported_conversions_total: number;
+          church_planted_count: number;
+        }>;
+      };
       create_own_field_report: {
         Args: {
           p_reporting_period_id: string;
